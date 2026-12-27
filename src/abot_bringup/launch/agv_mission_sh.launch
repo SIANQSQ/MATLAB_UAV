@@ -1,0 +1,14 @@
+<launch> 
+
+
+    <include file="$(find abot_bringup)/launch/agv_base.launch" />
+
+    <include file="$(find abot_bringup)/launch/uav_location.launch" /> 
+	
+    <include file="$(find navigation)/launch/car_navigation.launch" />
+    
+    <include file="$(find uav_mission)/launch/uav_mission.launch" /> 
+          
+    
+</launch>
+

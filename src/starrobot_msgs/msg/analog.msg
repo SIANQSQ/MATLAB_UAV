@@ -1,0 +1,10 @@
+float32 temp_Mcu
+float32 temp_M1
+float32 temp_M2
+float32 temp_M3
+float32 temp_M4
+float32 voltage_Bus
+float32 current_M1
+float32 current_M2
+float32 current_M3
+float32 current_M4

@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<launch>
+    <!-- Start ROS communication between the robot's computer and starrobot base -->
+    <node pkg="rosserial_python" name="rosserial_starrobot" type="serial_node.py" output="screen">
+        <param name="port" value="/dev/starrobotbase" />
+        <param name="baud" value="115200" />
+        <param name="fix_pyserial_for_test" value="False" />    
+    </node>
+    <include file="$(find starrobot_bringup)/launch/robot_type.launch" />
+</launch>

@@ -1,0 +1,12 @@
+int32 Motor1_Out_Pwm
+int32 Motor2_Out_Pwm
+int32 Motor3_Out_Pwm
+int32 Motor4_Out_Pwm
+int32 Motor1_Expectations
+int32 Motor2_Expectations
+int32 Motor3_Expectations
+int32 Motor4_Expectations
+int32 Motor1_Feedback
+int32 Motor2_Feedback
+int32 Motor3_Feedback
+int32 Motor4_Feedback

@@ -1,0 +1,41 @@
+#include "starrobot_pid/starrobot_pid_core.h"
+
+starrobotPID::starrobotPID()
+{
+}
+
+starrobotPID::~starrobotPID()
+{
+}
+
+void starrobotPID::publishMessage(ros::Publisher *pub_message)
+{
+  starrobot_msgs::PID msg;
+  msg.p = p_;
+  msg.d = d_;
+  msg.i = i_;
+  msg.mIndex = mIndex_t;
+  pub_message->publish(msg);
+}
+
+void starrobotPID::messageCallback(const starrobot_msgs::PID::ConstPtr &msg)
+{
+  p_ = msg->p;
+  d_ = msg->d;
+  i_ = msg->i;
+  mIndex_t = msg->mIndex;
+  //echo P,I,D
+  ROS_INFO("P: %f", p_);
+  ROS_INFO("D: %f", d_);
+  ROS_INFO("I: %f", i_);
+}
+
+void starrobotPID::configCallback(starrobot_pid::starrobotPIDConfig &config, double level)
+{
+  //for PID GUI
+  p_ = config.p;
+  d_ = config.d;
+  i_ = config.i;
+  mIndex_t = config.motorName;
+
+}

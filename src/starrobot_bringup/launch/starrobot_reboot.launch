@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<launch>
+    <!-- Publish starrobot odometry -->
+    <node pkg="starrobot_bringup" name="starrobot_reboot" type="starrobot_reboot" output="screen">
+		<param name="port" value="/dev/ttyUSB0" />
+		<param name="baud" value="115200" />
+    </node>
+</launch>
+
+

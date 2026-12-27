@@ -1,0 +1,13 @@
+<launch>
+  <include file="$(find mavros)/launch/px4.launch">
+    <arg name="fcu_url" value="/dev/ttyTHS0:921600" />
+    <arg name="tgt_system" value="2" />
+    <arg name="tgt_component" value="1" />
+  </include>
+
+  <include file="$(find livox_ros_driver2)/launch/msg_MID360.launch" />
+  <include file="$(find slam_navigation)/launch/slam_location.launch" />
+
+  <node name="lidar_to_mavros" pkg="lidar_to_mavros"
+        type="lidar_to_mavros" output="screen" />
+</launch>

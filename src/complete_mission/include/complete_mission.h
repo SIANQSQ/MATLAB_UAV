@@ -1,0 +1,625 @@
+#include <string> 
+#include <ros/ros.h>
+#include <geometry_msgs/PoseStamped.h>
+#include <mavros_msgs/CommandBool.h>
+#include <mavros_msgs/SetMode.h>
+#include <mavros_msgs/State.h>
+#include <move_base_msgs/MoveBaseAction.h>
+#include <actionlib/client/simple_action_client.h>
+#include <std_msgs/Bool.h>
+#include <geometry_msgs/TwistStamped.h>
+#include <mavros_msgs/PositionTarget.h>
+#include <cmath>
+#include <tf/transform_listener.h>
+#include <nav_msgs/Odometry.h>
+#include <mavros_msgs/CommandLong.h>   
+#include <string>
+#include <geometry_msgs/Twist.h>
+#include <ar_track_alvar_msgs/AlvarMarkers.h>
+
+ 
+using namespace std;
+
+#define ALTITUDE 0.8
+
+mavros_msgs::PositionTarget setpoint_raw;
+
+/************************************************************************
+函数功能1：无人机状态回调函数
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+mavros_msgs::State current_state;   
+void state_cb(const mavros_msgs::State::ConstPtr& msg);
+void state_cb(const mavros_msgs::State::ConstPtr& msg)  
+{
+    current_state = *msg;
+}
+
+
+
+/************************************************************************
+函数功能2：回调函数接收无人机的里程计信息
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+tf::Quaternion quat; 
+nav_msgs::Odometry local_pos; 
+double roll, pitch, yaw;
+float init_position_x_take_off =0;
+float init_position_y_take_off =0;
+float init_position_z_take_off =0;
+float init_yaw_take_off        =0;
+bool  flag_init_position = false;
+void  local_pos_cb(const nav_msgs::Odometry::ConstPtr& msg);
+void  local_pos_cb(const nav_msgs::Odometry::ConstPtr& msg)
+{
+    local_pos = *msg;
+    tf::quaternionMsgToTF(local_pos.pose.pose.orientation, quat);	
+    tf::Matrix3x3(quat).getRPY(roll, pitch, yaw);
+    if (flag_init_position==false && (local_pos.pose.pose.position.z!=0))
+    {
+		init_position_x_take_off = local_pos.pose.pose.position.x;
+	    init_position_y_take_off = local_pos.pose.pose.position.y;
+	    init_position_z_take_off = local_pos.pose.pose.position.z;
+	    init_yaw_take_off        = yaw;
+        flag_init_position = true;		    
+    } 
+}
+
+/************************************************************************
+函数功能3：自主巡航，发布目标位置，控制无人机到达目标，采用local坐标系位置控制
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+float mission_pos_cruise_last_position_x = 0;
+float mission_pos_cruise_last_position_y = 0;
+bool  mission_pos_cruise_flag = false;
+bool  mission_pos_cruise(float x, float y, float z, float yaw, float error_max);
+bool  mission_pos_cruise(float x, float y, float z, float yaw, float error_max)
+{
+	if(mission_pos_cruise_flag == false)
+	{
+		mission_pos_cruise_last_position_x = local_pos.pose.pose.position.x;
+		mission_pos_cruise_last_position_y = local_pos.pose.pose.position.y;
+		mission_pos_cruise_flag = true;
+	}
+	setpoint_raw.type_mask = /*1 + 2 + 4 + 8 + 16 + 32*/ + 64 + 128 + 256 + 512 /*+ 1024 + 2048*/;
+	setpoint_raw.coordinate_frame = 1;
+	setpoint_raw.position.x = init_position_x_take_off + x;
+	setpoint_raw.position.y = init_position_y_take_off + y;
+	setpoint_raw.position.z = init_position_z_take_off + z;
+	setpoint_raw.yaw        = yaw;             
+	if(fabs(local_pos.pose.pose.position.x-x-init_position_x_take_off)<error_max 
+	&& fabs(local_pos.pose.pose.position.y-y-init_position_y_take_off)<error_max
+	&& fabs(local_pos.pose.pose.position.z-z-init_position_z_take_off)<error_max)
+	{
+		ROS_INFO("到达目标点，巡航点任务完成");
+		mission_pos_cruise_flag = false;
+		return true;
+	}
+	return false;
+}
+
+
+/************************************************************************
+函数功能4：自主巡航，发布目标位置，控制无人机到达目标，采用机体坐标系位置控制
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+float current_position_cruise_last_position_x = 0;
+float current_position_cruise_last_position_y = 0;
+float current_position_cruise_last_position_yaw = 0;
+bool  current_position_cruise_flag = false;
+bool  current_position_cruise(float x, float y, float z, float yaw, float error_max);
+bool  current_position_cruise(float x, float y, float z, float yaw, float error_max)
+{
+	if(current_position_cruise_flag == false)
+	{
+		current_position_cruise_last_position_x = local_pos.pose.pose.position.x;
+		current_position_cruise_last_position_y = local_pos.pose.pose.position.y;
+		current_position_cruise_flag = true;
+	}
+	setpoint_raw.type_mask = /*1 + 2 + 4 + 8 + 16 + 32*/ + 64 + 128 + 256 + 512 /*+ 1024 + 2048*/;
+	setpoint_raw.coordinate_frame = 1;
+	setpoint_raw.position.x = current_position_cruise_last_position_x + x;
+	setpoint_raw.position.y = current_position_cruise_last_position_y + y;
+	setpoint_raw.position.z = z;
+	setpoint_raw.yaw        = yaw;
+	double current_yaw,a,b;
+	tf::Quaternion quat;
+	tf::quaternionMsgToTF(local_pos.pose.pose.orientation, quat);
+	tf::Matrix3x3(quat).getRPY(a, b, current_yaw);
+
+	if(fabs(local_pos.pose.pose.position.x-current_position_cruise_last_position_x-x)<error_max 
+	&& fabs(local_pos.pose.pose.position.y-current_position_cruise_last_position_y-y)<error_max
+	&& fabs(current_yaw - yaw )< 0.1)
+	{
+		ROS_INFO("到达目标点，巡航点任务完成");
+		current_position_cruise_flag = false;
+		return true;
+	}
+	return false;
+}
+
+/************************************************************************
+函数功能5: 获取yolo识别目标的位置信息
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+geometry_msgs::PointStamped object_pos; 
+double position_detec_x = 0;
+double position_detec_y = 0;
+double position_detec_z = 0;
+void   object_pos_cb(const geometry_msgs::PointStamped::ConstPtr& msg);
+void   object_pos_cb(const geometry_msgs::PointStamped::ConstPtr& msg)
+{
+	object_pos = *msg;
+}
+
+
+
+/************************************************************************
+函数功能6: 目标识别，采用速度控制运动，任务是识别到目标后，保持无人机正对着目标
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+float object_recognize_track_vel_last_time_position_x = 0;
+float object_recognize_track_vel_last_time_position_y = 0;
+bool  object_recognize_track_vel_flag = false;
+bool  object_recognize_track_vel(string str, float yaw, float altitude, float speed, float error_max);
+bool  object_recognize_track_vel(string str, float yaw, float altitude, float speed, float error_max)
+{
+	//此处false主要是为了获取任务初始时候的位置信息
+	if(object_recognize_track_vel_flag == false)
+	{
+		//获取初始位置，防止无人机飘
+		object_recognize_track_vel_last_time_position_x = local_pos.pose.pose.position.x;
+    	object_recognize_track_vel_last_time_position_y = local_pos.pose.pose.position.y;
+		object_recognize_track_vel_flag = true;
+		ROS_INFO("开始识别目标并且保持跟踪");
+	}
+	//此处首先判断是否识别到指定的目标
+	if(object_pos.header.frame_id == str)
+    {
+		//此处实时更新当前位置，防止目标丢失的时候导致无人机漂移
+        object_recognize_track_vel_last_time_position_x = local_pos.pose.pose.position.x;
+        object_recognize_track_vel_last_time_position_y = local_pos.pose.pose.position.y;
+        //获取到目标物体相对摄像头的坐标
+        position_detec_x = object_pos.point.x;
+        position_detec_y = object_pos.point.y;
+        position_detec_z = object_pos.point.z; 
+		if(fabs(position_detec_x-320) < error_max && fabs(position_detec_y-240) < error_max)
+		{
+			ROS_INFO("到达目标的正上/前方，在允许误差范围内保持");
+			return true;
+		}
+		else
+		{
+			//摄像头朝下安装，因此摄像头的Z对应无人机的X前后方向，Y对应Y左右方向，Z对应上下
+			if(position_detec_x -320 >= error_max)
+			{
+				setpoint_raw.velocity.y =  -speed;
+			}		
+			else if(position_detec_x - 320 <= -error_max)
+			{
+				setpoint_raw.velocity.y =  speed;
+			}	
+			else
+			{
+				setpoint_raw.velocity.y =  0;
+			}					  
+			//无人机前后移动速度控制
+			if(position_detec_y -240 >= error_max)
+			{
+				setpoint_raw.velocity.x =  -speed;
+			}
+			else if(position_detec_y - 240 <= -error_max)
+			{
+				setpoint_raw.velocity.x =  speed;
+			}
+			else
+			{
+				setpoint_raw.velocity.x =  0;
+			}
+			//机体坐标系下发送xy速度期望值以及高度z期望值至飞控（输入：期望xy,期望高度）
+        	setpoint_raw.type_mask = 1 + 2 +/* 4 + 8 + 16 + 32*/ + 64 + 128 + 256 + 512 + 1024 + 2048;
+			setpoint_raw.coordinate_frame = 8;
+		    setpoint_raw.position.z = init_position_z_take_off+altitude;
+		}
+	}
+	else
+	{	
+		setpoint_raw.position.x = object_recognize_track_vel_last_time_position_x;
+		setpoint_raw.position.y = object_recognize_track_vel_last_time_position_y;
+		setpoint_raw.type_mask = /*1 + 2 + 4 + 8 + 16 + 32*/ + 64 + 128 + 256 + 512 /*+ 1024 + 2048*/;
+		setpoint_raw.coordinate_frame = 1;
+		setpoint_raw.position.z = init_position_z_take_off + altitude;
+		setpoint_raw.yaw        = yaw;
+	}
+	return false;
+}
+
+
+/************************************************************************
+函数功能7: //无人机追踪，仅水平即Y方向，通常用于无人机穿越圆框、方框等使用
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+float object_recognize_track_last_time_position_x = 0;
+float object_recognize_track_last_time_position_y = 0;
+bool  object_recognize_track_flag = false;
+bool  object_recognize_track(string str, float yaw, int reverse, float altitude, float error_max,float ctrl_coef);
+bool  object_recognize_track(string str, float yaw, int reverse, float altitude, float error_max,float ctrl_coef)
+{
+	if(object_recognize_track_flag == false)
+	{
+		object_recognize_track_last_time_position_x = local_pos.pose.pose.position.x;
+    	object_recognize_track_last_time_position_y = local_pos.pose.pose.position.y;
+		object_recognize_track_flag = true;
+		ROS_INFO("开始识别目标并且保持跟踪");
+	}
+	//此处首先判断是否识别到指定的目标
+	if(object_pos.header.frame_id == str)
+    {
+		//此处实时更新当前位置，防止目标丢失的时候导致无人机漂移
+        object_recognize_track_last_time_position_x = local_pos.pose.pose.position.x;
+        object_recognize_track_last_time_position_y = local_pos.pose.pose.position.y;
+        //获取到目标物体相对摄像头的坐标
+        position_detec_x = object_pos.point.x;
+        position_detec_y = object_pos.point.y;
+        position_detec_z = object_pos.point.z; 
+
+		//摄像头向下或者向前安装，因此摄像头的Z对应无人机的X前后方向，Y对应Y左右方向，Z对应上下
+		if(position_detec_x -320 >= error_max)
+		{
+			setpoint_raw.position.y = local_pos.pose.pose.position.y - ctrl_coef*reverse;
+		}					
+		else if(position_detec_x - 320 <= -error_max)
+		{
+			setpoint_raw.position.y = local_pos.pose.pose.position.y + ctrl_coef*reverse;
+		}
+		else
+		{
+			setpoint_raw.position.y = local_pos.pose.pose.position.y;
+		}
+	
+		if(fabs(position_detec_x-320) < error_max)
+		{
+			ROS_INFO("到达目标的正上/前方，在允许误差范围内保持");
+			return true;
+		}
+	}
+	else
+	{	
+		setpoint_raw.position.x = object_recognize_track_last_time_position_x;
+		setpoint_raw.position.y = object_recognize_track_last_time_position_y;
+	}
+	setpoint_raw.type_mask = /*1 + 2 + 4 + 8 + 16 + 32*/ + 64 + 128 + 256 + 512 /*+ 1024 + 2048*/;
+	setpoint_raw.coordinate_frame = 1;
+	setpoint_raw.position.z = 0 + altitude;
+	setpoint_raw.yaw        = yaw;
+	return false;
+}
+
+
+/************************************************************************
+函数功能8: //无人机追踪，仅水平即Y方向，通常用于无人机穿越圆框、方框等使用
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+float object_recognize_track_omni_last_time_position_x = 0;
+float object_recognize_track_omni_last_time_position_y = 0;
+bool  object_recognize_track_omni_flag = false;
+bool  object_recognize_track_omni(string str, float yaw, int reverse, float altitude, float error_max, float ctrl_coef);
+bool  object_recognize_track_omni(string str, float yaw, int reverse, float altitude,float error_max, float ctrl_coef)
+{
+	if(object_recognize_track_omni_flag == false)
+	{
+		object_recognize_track_omni_last_time_position_x = local_pos.pose.pose.position.x;
+    	object_recognize_track_omni_last_time_position_y = local_pos.pose.pose.position.y;
+		object_recognize_track_omni_flag = true;
+		ROS_INFO("开始识别目标并且保持跟踪");
+	}
+	//此处首先判断是否识别到指定的目标
+	if(object_pos.header.frame_id == str)
+    {
+        object_recognize_track_omni_last_time_position_x = local_pos.pose.pose.position.x;
+        object_recognize_track_omni_last_time_position_y = local_pos.pose.pose.position.y;
+        //获取到目标物体相对摄像头的坐标
+        position_detec_x = object_pos.point.x;
+        position_detec_y = object_pos.point.y;
+        position_detec_z = object_pos.point.z; 
+
+		//摄像头向下或者向前安装，因此摄像头的Z对应无人机的X前后方向，Y对应Y左右方向，Z对应上下
+		if(position_detec_x -320 >= error_max)
+		{
+			setpoint_raw.position.y = local_pos.pose.pose.position.y - ctrl_coef*reverse;
+		}					
+		else if(position_detec_x - 320 <= -error_max)
+		{
+			setpoint_raw.position.y = local_pos.pose.pose.position.y + ctrl_coef*reverse;
+		}
+		else
+		{
+			setpoint_raw.position.y = local_pos.pose.pose.position.y;
+		}
+		if(position_detec_y -240 >= error_max)
+		{
+			setpoint_raw.position.x = local_pos.pose.pose.position.x - ctrl_coef*reverse;
+		}					
+		else if(position_detec_y - 240 <= -error_max)
+		{
+			setpoint_raw.position.x = local_pos.pose.pose.position.x + ctrl_coef*reverse;
+		}
+		else
+		{
+			setpoint_raw.position.x = local_pos.pose.pose.position.x;
+		}	
+
+		if(fabs(position_detec_x-320) < error_max && fabs(position_detec_y-240) < error_max)
+		{
+			ROS_INFO("到达目标的正上/前方，在允许误差范围内保持");
+			return true;
+		}
+	}
+	else
+	{	
+		setpoint_raw.position.x = object_recognize_track_omni_last_time_position_x;
+		setpoint_raw.position.y = object_recognize_track_omni_last_time_position_y;
+	}
+	setpoint_raw.type_mask = /*1 + 2 + 4 + 8 + 16 + 32*/ + 64 + 128 + 256 + 512 /*+ 1024 + 2048*/;
+	setpoint_raw.coordinate_frame = 1;
+	setpoint_raw.position.z = 0 + altitude;
+	setpoint_raw.yaw        = yaw;
+	return false;
+}
+
+
+/************************************************************************
+函数功能9: 用于接收二维码识别返回值
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+ar_track_alvar_msgs::AlvarMarker marker;
+float marker_x = 0, marker_y = 0, marker_z = 0;
+bool  marker_found = false;
+int   ar_track_id_current = 0;
+void  ar_marker_cb(const ar_track_alvar_msgs::AlvarMarkers::ConstPtr &msg);
+void  ar_marker_cb(const ar_track_alvar_msgs::AlvarMarkers::ConstPtr &msg)
+{
+	int count = msg->markers.size();
+	if(count!=0)
+	{
+		marker_found = true;
+		for(int i = 0; i<count; i++)
+		{
+			marker = msg->markers[i];
+			ar_track_id_current = marker.id;			
+		}	
+	}
+	else
+	{
+		marker_found = false;
+	}
+}
+
+/************************************************************************
+函数功能10: 二维码降落,此处代码尚未实际验证，待验证
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+float ar_lable_land_last_position_x = 0;
+float ar_lable_land_last_position_y = 0;
+bool  ar_lable_land_init_position_flag = false;
+bool  ar_lable_land(float marker_error_max, int ar_track_id, float altitude);
+bool  ar_lable_land(float marker_error_max, int ar_track_id, float altitude)
+{
+	if(ar_lable_land_init_position_flag == false)
+	{
+		ar_lable_land_last_position_x = local_pos.pose.pose.position.x;
+    	ar_lable_land_last_position_y = local_pos.pose.pose.position.y;
+		ar_lable_land_init_position_flag = true;
+		ROS_INFO("进入二维码识别和降落");
+	}
+	//识别到指定的id才进入这个循环，否则不控制
+	if(marker.id == ar_track_id && (marker.id!=0))
+    {
+    	//此处根本摄像头安装方向，进行静态坐标转换
+        marker_x = marker.pose.pose.position.x;
+        marker_y = marker.pose.pose.position.y;
+        marker_z = marker.pose.pose.position.z; 
+        /**************************************
+        printf("marker_x = %f\r\n",marker_x);
+        printf("marker_y = %f\r\n",marker_y);
+        printf("marker_z = %f\r\n",marker_z);
+        **************************************/
+		ar_lable_land_last_position_x = local_pos.pose.pose.position.x;
+		ar_lable_land_last_position_y = local_pos.pose.pose.position.y;	
+		if(fabs(marker_x) < marker_error_max && fabs(marker_y) < marker_error_max)
+		{
+			ar_lable_land_init_position_flag = false;
+			ROS_INFO("到达目标的正上/前方");	
+			return true;
+		}
+		else
+		{	
+			//摄像头朝下安装，因此摄像头的Z对应无人机的X前后方向，Y对应Y左右方向，Z对应上下
+			//无人机左右移动速度控制
+			if(marker_x >= marker_error_max)
+			{
+				setpoint_raw.position.y = local_pos.pose.pose.position.y - 0.15;
+			}					
+			else if(marker_x <= -marker_error_max)
+			{
+				setpoint_raw.position.y = local_pos.pose.pose.position.y + 0.15;
+			}	
+			else
+			{
+				setpoint_raw.position.y = ar_lable_land_last_position_y;
+			}					  
+			//无人机前后移动速度控制
+			if(marker_y >= marker_error_max)
+			{
+				setpoint_raw.position.x = local_pos.pose.pose.position.x - 0.15;
+			}
+			else if(marker_y <= -marker_error_max)
+			{
+				setpoint_raw.position.x = local_pos.pose.pose.position.x + 0.15;
+			}
+			else
+			{
+				setpoint_raw.position.x = ar_lable_land_last_position_x;
+			}
+		}				
+	}
+	else
+	{	
+		setpoint_raw.position.x = ar_lable_land_last_position_x;
+		setpoint_raw.position.y = ar_lable_land_last_position_y;
+	}
+	setpoint_raw.type_mask = /*1 + 2 + 4 + 8 + 16 + 32 +*/ 64 + 128 + 256 + 512 /*+ 1024 + 2048*/;
+	setpoint_raw.coordinate_frame = 1;
+	setpoint_raw.position.z = altitude;
+	setpoint_raw.yaw        = 0;
+	return false;
+}
+
+
+
+
+/************************************************************************
+函数功能11: move_base速度转换
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+typedef actionlib::SimpleActionClient<move_base_msgs::MoveBaseAction> MoveBaseClient;
+bool mission_obs_avoid_flag = false;
+bool mission_obs_avoid(float x, float y, float z, float yaw)
+{
+	if(mission_obs_avoid_flag == false)
+	{
+		mission_obs_avoid_flag = true;
+		ROS_INFO("发布避障导航目标点 x = %f, y = %f, z = %f, yaw = %f",x, y , z, yaw);
+	}
+	MoveBaseClient ac("move_base", true);
+	while(!ac.waitForServer(ros::Duration(1.0)))
+	{
+	    ROS_INFO("Waiting for the move_base action server to come up");
+	}
+	move_base_msgs::MoveBaseGoal first_goal;
+	first_goal.target_pose.header.frame_id = "map";
+	first_goal.target_pose.header.stamp = ros::Time::now();
+	first_goal.target_pose.pose.position.x = x;
+	first_goal.target_pose.pose.position.y = y;
+	first_goal.target_pose.pose.position.z = ALTITUDE;
+	first_goal.target_pose.pose.orientation.w = 1;
+    ac.sendGoal(first_goal);
+    if(fabs(local_pos.pose.pose.position.x-x)<0.2 && fabs(local_pos.pose.pose.position.y-y)<0.2)
+	{
+		ROS_INFO("到达目标点，自主导航任务完成");
+		return true;
+	}
+	return false;
+}
+
+
+/************************************************************************
+函数功能12: move_base
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+void cmd_to_px4(const geometry_msgs::Twist &msg);
+void cmd_to_px4(const geometry_msgs::Twist &msg)
+{
+	setpoint_raw.type_mask = 1 + 2 +/* 4 + 8 + 16 + 32 +*/ 64 + 128 + 256 + 512 + 1024/* + 2048*/;
+	setpoint_raw.coordinate_frame = 8;
+	setpoint_raw.velocity.x = msg.linear.x;;
+	setpoint_raw.velocity.y = msg.linear.y;
+	setpoint_raw.position.z = ALTITUDE;
+	setpoint_raw.yaw_rate   = msg.angular.z;
+} 
+
+
+/************************************************************************
+函数功能13: 穿越圆框，发布圆框后方目标点，效果良好，有时间以后可以继续优化
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+float target_through_init_position_x = 0;
+float target_through_init_position_y = 0;
+bool  target_through_init_position_flag = false;
+bool  target_through(float pos_x, float pos_y, float z, float yaw);
+bool  target_through(float pos_x, float pos_y, float z, float yaw)
+{
+	//初始化位置一次即可，用于获取无人机初始位置
+	if(!target_through_init_position_flag)
+	{
+		target_through_init_position_x = local_pos.pose.pose.position.x;
+		target_through_init_position_y = local_pos.pose.pose.position.y;
+		target_through_init_position_flag = true;
+	}
+	setpoint_raw.position.x = target_through_init_position_x + pos_x;
+	setpoint_raw.position.y = target_through_init_position_y + pos_y;
+	setpoint_raw.type_mask = /*1 + 2 + 4 + 8 + 16 + 32*/ + 64 + 128 + 256 + 512 /*+ 1024 + 2048*/;
+	setpoint_raw.coordinate_frame = 1;
+	setpoint_raw.position.z = z;
+	setpoint_raw.yaw        = yaw;
+	
+	double current_yaw,a,b;
+	tf::Quaternion quat;
+	tf::quaternionMsgToTF(local_pos.pose.pose.orientation, quat);
+	tf::Matrix3x3(quat).getRPY(a, b, current_yaw);
+	if(fabs(local_pos.pose.pose.position.x-pos_x-target_through_init_position_x)<0.2 
+	&& fabs(local_pos.pose.pose.position.y-pos_y-target_through_init_position_y)<0.2
+	&& fabs(current_yaw - yaw )< 0.2)
+	{
+		target_through_init_position_flag = false;
+		ROS_INFO("到达目标点，穿越圆框任务完成");
+		return true;
+	}
+	return false;	
+}
+
+
+
+/************************************************************************
+函数功能14:降落
+//1、定义变量
+//2、函数声明
+//3、函数定义
+*************************************************************************/
+float precision_land_init_position_x = 0;
+float precision_land_init_position_y = 0;
+bool  precision_land_init_position_flag = false;
+void  precision_land();
+void  precision_land()
+{
+	if(!precision_land_init_position_flag)
+	{
+		precision_land_init_position_x = local_pos.pose.pose.position.x;
+		precision_land_init_position_y = local_pos.pose.pose.position.y;
+		precision_land_init_position_flag = true;
+	}
+	setpoint_raw.position.x = precision_land_init_position_x;
+	setpoint_raw.position.y = precision_land_init_position_y;
+	setpoint_raw.position.z = -0.15;
+	setpoint_raw.type_mask = /*1 + 2 + 4 + 8 + 16 + 32*/ + 64 + 128 + 256 + 512 /*+ 1024 + 2048*/;
+	setpoint_raw.coordinate_frame = 1;
+}
+
+
+

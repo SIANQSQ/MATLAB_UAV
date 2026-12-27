@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<launch>
+    <!-- Publish starrobot odometry -->
+    <node pkg="starrobot_bringup" name="starrobot_upgrade" type="starrobot_upgrade" output="screen">
+		<param name="upFirmName" value="/home/stars/starrobot.bin" />
+		<param name="FirPackLength" value="128" />
+		<param name="upFirType" value="0" />
+		<param name="TimerOut" value="1" />
+		<param name="upPubName" value="UpPC2Dev" />
+		<param name="upSubName" value="UpDev2PC" />
+    </node>
+</launch>
+
+

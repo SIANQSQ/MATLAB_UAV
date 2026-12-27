@@ -1,0 +1,136 @@
+LoadRosParam: 0
+# choose the base you're building . ROBOT Type : d2 | d4 | t2 | t4 | o3 | o4 | m4 | a1 | a2
+robot_base: d4 
+
+# Choose the IMU you're using IMU Type : GY85 | MPU6050_N | MPU6050_W  | MPU9250_N | MPU9250_W | MPU6500_N | MPU6500_W
+imu_type: MPU6050_N
+
+# Choose the Motor Drive you're using Motor Drive Type : A4950 | BTN79xx | ESC | ESC_ENCODER
+robot_motor_drive: A4950
+
+# Choose the ROS_SIO you're using ROS_SIO Type : UART1 | UART2 | UART3 | UART4 | UART5 | USB_VCP
+ROS_SIO: UART1
+
+# If you're building a robot for the first time it should be equal to 1, and when you're done building it should be 0 
+motor_debug: 1
+
+# Control mode 1 trigger mode, 0 continuous mode
+control_mode: 1
+ 
+# Initial steering gear Angle(robot_base = a1 and a2 Parameter Settings are valid)
+initial_turning_angle: 0 
+
+# Maximum turning Angle(robot_base = a1 and a2 Parameter Settings are valid)
+max_steering_angle: 60
+
+# Electrically adjust the median throttle(robot_motor_drive = ESC and ESC_ENCODER Parameter Settings are valid) 
+esc_median_value: 1500
+
+# PWM frequency division value and count value, mainly used to adjust the PWM output frequency 
+# frequency = 168*10^6/(pwm_psc*pwm_arr)
+pwm_psc: 84
+pwm_arr: 500 
+
+# Output to the motor drive chip maximum PWM value, the greater the range, the higher the PID resolution
+# Normally, the value cannot be greater than PWM_arr
+# Using electromodulation, the value should be at 500            
+pwm_max: 500
+
+# PID parameter of robot  
+m1k_p: 0.6 
+m1k_i: 0.3 
+m1k_d: 0.5 
+
+m2k_p: 0.6 
+m2k_i: 0.3 
+m2k_d: 0.5 
+
+m3k_p: 0.6 
+m3k_i: 0.3 
+m3k_d: 0.5 
+
+m4k_p: 0.6 
+m4k_i: 0.3 
+m4k_d: 0.5 
+
+# Maximum motor speed	
+max_rpm: 100 
+
+# The value of the encoder for one turn of the wheel float 
+# counts_per_rev = Motor reduction ratio * Encoder line number *4                        
+counts_per_rev: 1560.0          
+
+# wheel_diameter
+wheel_diameter: 0.095 
+      
+# The robot rotates the center radius If theta is zero
+# Then the rotation radius of the robot is sqrt(lr_wheels_distance^2 + fr_wheels_distance^2)
+robot_radius: 0.2 
+
+# Between the left and right wheels
+lr_wheels_distance: 0.37 
+
+# The spacing between the front and rear wheels      
+fb_wheels_distance: 0.32  
+  
+#The rotation direction of the left_front wheel motor is "1" by default and "-1" if the rotation direction is wrong.
+m1Dir: 1   #  
+#The rotation direction of the right_front wheel motor is "1" by default and "-1" if the rotation direction is wrong.
+m2Dir: 1   # 
+#The rotation direction of the right_back  wheel motor is "1" by default and "-1" if the rotation direction is wrong.
+m3Dir: 1   #  
+#The rotation direction of the left_back wheel motor is "1" by default and "-1" if the rotation direction is wrong.
+m4Dir: 1   # 
+
+#The direction of the value of the left_front wheel encoder, by default "1" encoder is positive, if not, it should be "-1"
+e1Dir: -1  
+#The direction of the value of the right_front wheel encoder, by default "1" encoder is positive, if not, it should be "-1"    
+e2Dir: -1  
+#The direction of the value of the right_back wheel encoder, by default "1" encoder is positive, if not, it should be "-1"
+e3Dir: 1  
+#The direction of the value of the left_back wheel encoder, by default "1" encoder is positive, if not, it should be "-1"    
+e4Dir: 1 
+
+# Whether to enable low voltage alarm buzzer prompt     
+low_battery_wang: 0 
+
+# Whether to display motor debugging data
+# The default value is 0. Info_show topic data is not reported 
+# The value should be 1 if info_show topic data is to be reported
+EnabledInfoShow: 0  
+
+# Whether to enable WS2812 lamp beads
+EnabledWs2812: 0  
+ 
+# Whether to enable OLED display
+EnabledOled: 0
+
+# Whether to use sonar_x sensor flag bit, the default is "0". If so, 
+# what should enable the sensor flag bit to be enabled to be "1"
+sonar_1: 0
+sonar_2: 0
+
+# Steering gear enable flag bit, default is "0" is not enabled, 
+# if need to be enabled, should be assigned to the corresponding flag bit is "1" 
+# The flag bit is invalid if "starrobot_motor_drive = ESC"
+servo_1: 0 
+servo_2: 0 
+servo_3: 0
+servo_4: 0
+
+# Frequency tuning of underlying release topics
+# maximum value 50,If it is 0, it is not published
+raw_vel_frequency: 40
+# maximum value 50,If it is 0, it is not published
+raw_imu_frequency: 20
+# maximum value 5,The minimum is 1
+raw_bat_frequency: 5
+# maximum value 20,If it is 0, it is not published
+raw_sonar_frequency: 20
+
+
+
+
+
+
+

@@ -1,0 +1,11 @@
+<launch>
+  <arg name="takeoff_seconds" default="10.0" />
+  <arg name="leg_seconds" default="5.0" />
+
+  <node pkg="agv_offboard_square" type="offboard_square_node"
+        name="agv_offboard_square" output="screen">
+    <param name="takeoff_seconds" type="double" value="$(arg takeoff_seconds)" />
+    <param name="leg_seconds" type="double" value="$(arg leg_seconds)" />
+  </node>
+</launch>
+

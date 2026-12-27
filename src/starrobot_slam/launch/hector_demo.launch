@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<launch>
+  
+  <!-- hector -->
+ <include file="$(find starrobot_slam)/launch/include/hector_demo.launch.xml" />
+</launch>
